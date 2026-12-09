@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TOWN_OFFSET, VILLAGE_START, VILLAGE_BUILDINGS, VILLAGE_NPCS, VILLAGE_LANDMARKS } from './village-data.js';
+import { TOWN_OFFSET, VILLAGE_START_RAW, VILLAGE_BUILDINGS, VILLAGE_NPCS, VILLAGE_LANDMARKS } from './village-data.js';
 
 // Simple deterministic PRNG so the world looks the same every time (no seed-file needed).
 function mulberry32(seed) {
@@ -13,9 +13,36 @@ function mulberry32(seed) {
 
 const FLAT = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
 
+// The original 2D game packs buildings only 1-2 tiles apart, which reads
+// fine as flat isometric art but makes real 3D roofs/walls overlap. We keep
+// every building's own footprint size as-is (so huts stay hut-sized) but
+// spread the whole layout's positions apart by this factor, which preserves
+// every direction/proportion exactly while giving roofs room to breathe.
+const VILLAGE_SCALE = 1.8;
+
 // converts the original game's (x,y) tile coordinates to our (x,z) world
 // coordinates, recentered so the village's TOWN point sits at the origin
-const toWorld = (x, y) => ({ x: x - TOWN_OFFSET.x, z: y - TOWN_OFFSET.y });
+// and spread apart by VILLAGE_SCALE
+const toWorld = (x, y) => ({
+  x: (x - TOWN_OFFSET.x) * VILLAGE_SCALE,
+  z: (y - TOWN_OFFSET.y) * VILLAGE_SCALE,
+});
+
+// nudges a point outside every building's rectangular footprint (plus a
+// small margin), so an NPC standing near a door never ends up clipped
+// inside a wall or under a roof — pushes out along whichever axis is
+// closest to the edge.
+function keepOutsideBuildings(x, z, builtBuildings, margin = 0.55) {
+  for (const b of builtBuildings) {
+    const halfW = b.w / 2 + margin, halfD = b.d / 2 + margin;
+    const dx = x - b.x, dz = z - b.z;
+    if (Math.abs(dx) >= halfW || Math.abs(dz) >= halfD) continue; // already clear
+    const pushX = halfW - Math.abs(dx), pushD = halfD - Math.abs(dz);
+    if (pushX < pushD) x += Math.sign(dx || 1) * pushX;
+    else z += Math.sign(dz || 1) * pushD;
+  }
+  return { x, z };
+}
 
 // a small canvas-texture sprite for floating name/role labels above
 // buildings and NPCs — always faces the camera, reads from any angle
@@ -126,7 +153,9 @@ function villageBuilding(b) {
     g.add(cap);
   } else {
     const roofH = b.v2 ? 1.15 : 0.9;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(b.w, b.d) * 0.62, roofH, 4), FLAT(b.roof));
+    // half-diagonal of the footprint, plus a small eave overhang — NOT the
+    // full diagonal, which made roofs wide enough to overlap a neighbor's
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(b.w, b.d) / 2 * 1.08, roofH, 4), FLAT(b.roof));
     roof.position.y = wallH + roofH / 2 - 0.1;
     roof.rotation.y = Math.PI / 4;
     roof.scale.set(b.w / Math.max(b.w, b.d), 1, b.d / Math.max(b.w, b.d));
@@ -257,16 +286,22 @@ export function buildWorld(scene) {
   // --- the ported Dawn Village: real buildings, NPCs and landmarks ---
   const villageGroup = new THREE.Group();
 
+  // built buildings keep their own real w×d footprint (only their center
+  // is spread out by toWorld), so we track that footprint here to keep
+  // NPCs from ever standing inside one
+  const builtBuildings = [];
   for (const b of VILLAGE_BUILDINGS) {
     const { x, z } = toWorld(b.x + b.w / 2, b.y + b.d / 2);
     const mesh = villageBuilding(b);
     mesh.position.set(x, heightAt(x, z), z);
     villageGroup.add(mesh);
     obstacles.push({ x, z, radius: Math.hypot(b.w, b.d) / 2 + 0.3 });
+    builtBuildings.push({ x, z, w: b.w, d: b.d });
   }
 
   for (const n of VILLAGE_NPCS) {
-    const { x, z } = toWorld(n.x, n.y);
+    let { x, z } = toWorld(n.x, n.y);
+    ({ x, z } = keepOutsideBuildings(x, z, builtBuildings));
     const mesh = villageNPC(n);
     mesh.position.set(x, heightAt(x, z), z);
     villageGroup.add(mesh);
@@ -314,7 +349,7 @@ export function buildWorld(scene) {
     bounds: WORLD_SIZE - 2,
     obstacles, // {x,z,radius} circles for player movement collision
     collidableGroups: [scenery, villageGroup], // meshes the camera shouldn't clip through
-    start: VILLAGE_START, // where the real game's START point maps to in this world
+    start: toWorld(VILLAGE_START_RAW.x, VILLAGE_START_RAW.y), // the real game's START point, same transform as everything else
   };
 }
 
