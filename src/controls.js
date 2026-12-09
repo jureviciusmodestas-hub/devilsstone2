@@ -20,6 +20,12 @@ export class ThirdPersonController {
     this.minDist = 2.5;
     this.maxDist = 14;
 
+    // WoW-style "move camera behind avatar when moving": while the player
+    // isn't manually steering the camera (right-mouse held), the camera's
+    // yaw smoothly catches up to the character's facing as it moves, so it
+    // settles in behind them instead of needing constant manual re-aiming.
+    this.autoAlignSpeed = 2.4;
+
     this.keys = Object.create(null);
     this.dragging = false;
     this.lastX = 0;
@@ -91,7 +97,15 @@ export class ThirdPersonController {
     };
   }
 
-  update() {
+  // dt: seconds since last frame. moving/facing: the character's current
+  // movement state and facing angle (radians), from the game loop.
+  update(dt = 0.016, moving = false, facing = null) {
+    if (!this.dragging && moving && facing !== null) {
+      let diff = facing - this.yaw;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      this.yaw += diff * (1 - Math.exp(-this.autoAlignSpeed * dt));
+    }
+
     const t = this.target;
     const offset = new THREE.Vector3(
       Math.sin(this.yaw) * Math.cos(this.pitch),
@@ -100,7 +114,7 @@ export class ThirdPersonController {
     ).multiplyScalar(this.distance);
     const lookAt = t.position.clone().add(new THREE.Vector3(0, 1.4, 0));
     const camPos = lookAt.clone().add(offset);
-    this.camera.position.lerp(camPos, 0.55);
+    this.camera.position.lerp(camPos, 1 - Math.exp(-10 * dt));
     this.camera.lookAt(lookAt);
   }
 }

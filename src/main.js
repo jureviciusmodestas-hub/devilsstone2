@@ -86,7 +86,7 @@ function animate(now) {
   const moveSpeed01 = input.moving ? (input.running ? 1.3 : 0.75) : 0;
   animateCharacter(parts, moveSpeed01, clockT, !state.grounded);
 
-  controller.update();
+  controller.update(dt, input.moving, state.facing);
   renderer.render(scene, camera);
 }
 
