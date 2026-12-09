@@ -171,7 +171,13 @@ export class ThirdPersonController {
       this._raycaster.set(lookAt, dir);
       this._raycaster.far = this.distance;
       this._raycaster.near = 0.1;
-      const hits = this._raycaster.intersectObjects(this.obstacleMeshes, true);
+      // required for intersecting Sprites (the name-tag labels) — without
+      // this, raycasting against a Sprite throws instead of just skipping it
+      this._raycaster.camera = this.camera;
+      // name-tag sprites shouldn't themselves block the camera — only solid
+      // meshes (buildings, trees, NPC bodies, etc.) should
+      const hits = this._raycaster.intersectObjects(this.obstacleMeshes, true)
+        .filter((h) => !h.object.isSprite);
       if (hits.length) dist = Math.max(0.6, hits[0].distance - 0.35);
     }
 
