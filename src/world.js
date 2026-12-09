@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { TOWN_OFFSET, VILLAGE_START_RAW, VILLAGE_BUILDINGS, VILLAGE_NPCS, VILLAGE_LANDMARKS } from './village-data.js';
+import {
+  TOWN_OFFSET, VILLAGE_START_RAW, VILLAGE_BUILDINGS, VILLAGE_NPCS, VILLAGE_LANDMARKS,
+  VILLAGE_TORCHES, VILLAGE_BARRELS, VILLAGE_TRAIL_TORCHES, VILLAGE_FENCE,
+  FOREST_HUT_TORCHES, FOREST_HUT_BARRELS,
+} from './village-data.js';
 
 // Simple deterministic PRNG so the world looks the same every time (no seed-file needed).
 function mulberry32(seed) {
@@ -242,6 +246,44 @@ function landmark(kind) {
   return { mesh: g, radius: 0.9 };
 }
 
+// a wooden post with a lit, glowing tip — original game's O_TORCH
+function villageTorch() {
+  const g = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.1, 6), FLAT(0x5a3f28));
+  post.position.y = 0.55;
+  post.castShadow = true;
+  g.add(post);
+  const flame = new THREE.Mesh(
+    new THREE.ConeGeometry(0.14, 0.3, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffa23c })
+  );
+  flame.position.y = 1.2;
+  g.add(flame);
+  const glow = new THREE.PointLight(0xffa23c, 0.9, 5, 2);
+  glow.position.y = 1.2;
+  g.add(glow);
+  return g;
+}
+
+// a simple wooden barrel — original game's O_BARREL
+function villageBarrel() {
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.55, 8), FLAT(0x7a5a34));
+  barrel.position.y = 0.28;
+  barrel.castShadow = true; barrel.receiveShadow = true;
+  return barrel;
+}
+
+// one post-and-rail section of the village's perimeter fence — original
+// game's O_FENCE line
+function fencePost() {
+  const g = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.75, 0.1), FLAT(0x6b5234));
+  post.position.y = 0.375;
+  post.castShadow = true;
+  g.add(post);
+  return g;
+}
+
 export const WORLD_SIZE = 140; // half-extent; playable area is [-WORLD_SIZE, WORLD_SIZE]
 
 export function buildWorld(scene) {
@@ -315,6 +357,33 @@ export function buildWorld(scene) {
     villageGroup.add(mesh);
     obstacles.push({ x, z, radius });
   }
+
+  // torches and barrels — small decor, not worth colliding with, but the
+  // camera still shouldn't clip through a barrel
+  for (const t of [...VILLAGE_TORCHES, ...VILLAGE_TRAIL_TORCHES, ...FOREST_HUT_TORCHES]) {
+    const { x, z } = toWorld(t.x + 0.5, t.y + 0.5);
+    const mesh = villageTorch();
+    mesh.position.set(x, heightAt(x, z), z);
+    villageGroup.add(mesh);
+  }
+  for (const b of [...VILLAGE_BARRELS, ...FOREST_HUT_BARRELS]) {
+    const { x, z } = toWorld(b.x + 0.5, b.y + 0.5);
+    const mesh = villageBarrel();
+    mesh.position.set(x, heightAt(x, z), z);
+    villageGroup.add(mesh);
+    obstacles.push({ x, z, radius: 0.35 });
+  }
+
+  // the perimeter fence — blocks walking through, like a real fence
+  const fenceGroup = new THREE.Group();
+  for (const p of VILLAGE_FENCE) {
+    const { x, z } = toWorld(p.x + 0.5, p.y + 0.5);
+    const mesh = fencePost();
+    mesh.position.set(x, heightAt(x, z), z);
+    fenceGroup.add(mesh);
+    obstacles.push({ x, z, radius: 0.28 });
+  }
+  villageGroup.add(fenceGroup);
 
   scene.add(villageGroup);
 

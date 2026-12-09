@@ -59,6 +59,12 @@ export const VILLAGE_NPCS = [
   { name: ['Senis Vaidila', 'Old Vaidila'], role: ['Bambeklis', 'The Grump'], x: 8.0, y: 33.3, shop: 'guide' },
   { name: ['Žirgyno prekeivis Tomas', 'Tomas the Mount Dealer'], role: ['Mountai (parduotuvė)', 'Mounts (shop)'], x: 30, y: 14, shop: 'mountshop', approx: true },
   { name: ['Medkirtys Petras', 'Petras the Woodcutter'], role: ['Prašo pagalbos', 'Needs help'], x: 26, y: 18, shop: 'side', approx: true },
+  // three more found on a second, more thorough pass through game.html's
+  // SIDEQ dict and the arena setup — all unconditional and always present,
+  // just not in the main NPCS array or its most-visible .push() calls:
+  { name: ['Uogautoja Barbora', 'Barbora the Forager'], role: ['Žolelių rinkimas', 'Herb gathering'], x: 37, y: 12, shop: 'herb', approx: true },
+  { name: ['Medžiotojų seniūnas Gediminas', 'Gediminas the Hunt Master'], role: ['Medžioklės užsakymai', 'Bounties'], x: 30, y: 24, shop: 'bounty', approx: true },
+  { name: ['Arenos šeimininkas Vytenis', 'Vytenis the Arena Master'], role: ['Arena', 'Arena'], x: 42, y: 17, shop: 'arena', approx: true },
 ];
 
 // original landmarks: fountain O_FOUNT at (13,13), shadoof at (27,11), shrine at (30,16)
@@ -67,3 +73,48 @@ export const VILLAGE_LANDMARKS = [
   { kind: 'shadoof', x: 27.5, y: 11.5 },
   { kind: 'shrine', x: 30.5, y: 16.5 },
 ];
+
+// original: the two torches planted along the forest trail approach,
+// objs[I(tx_,y)]=O_TORCH for y of [25,30], tx_=round(trailX(y)+1.6)
+export const VILLAGE_TRAIL_TORCHES = [
+  { x: 9, y: 25 },
+  { x: 7, y: 30 },
+];
+
+// original: the village's own torches and barrels (the forest-hut's own
+// torches/barrel are kept with that hut, further below)
+export const VILLAGE_TORCHES = [
+  { x: 10, y: 10 }, { x: 16, y: 10 }, { x: 10, y: 16 }, { x: 16, y: 16 },
+  { x: 12, y: 7 }, { x: 19, y: 9 }, { x: 22, y: 13 }, { x: 31, y: 13 },
+  { x: 22, y: 19 }, { x: 31, y: 19 }, { x: 12, y: 19 }, { x: 5, y: 20 },
+];
+export const VILLAGE_BARRELS = [
+  { x: 8, y: 6 }, { x: 8, y: 7 }, { x: 16, y: 6 }, { x: 20, y: 7 }, { x: 12, y: 5 }, { x: 9, y: 16 },
+];
+
+// original: the forester's lodge's own torches + barrel, around (73-78, 72-77)
+export const FOREST_HUT_TORCHES = [
+  { x: 71, y: 72 }, { x: 77, y: 72 }, { x: 71, y: 76 }, { x: 78, y: 76 },
+];
+export const FOREST_HUT_BARRELS = [{ x: 77, y: 74 }];
+
+// original: a rectangular wooden fence around the village, built tile by
+// tile as `for(x of 3..33) if tile isn't a road: place a fence post at
+// (x,3) and (x,21)`, and the same up/down the sides at x=3 and x=33 — the
+// source skips any post whose tile is already a road/path (so traffic can
+// pass). Replicating that exactly needs the full generated tile grid; this
+// approximates it with two known gaps instead: the south side, where both
+// the forest-trail entrance and the road toward (13,230) cross the fence,
+// and the east side, where the road toward (230,13) crosses it.
+export const VILLAGE_FENCE = (() => {
+  const posts = [];
+  for (let x = 3; x < 34; x++) {
+    posts.push({ x, y: 3 }); // north side: solid
+    if (!(x >= 5 && x <= 16)) posts.push({ x, y: 21 }); // south: gap for the trail + south road
+  }
+  for (let y = 3; y < 22; y++) {
+    posts.push({ x: 3, y }); // west side: solid
+    if (!(y >= 11 && y <= 15)) posts.push({ x: 33, y }); // east: gap for the east road
+  }
+  return posts;
+})();
