@@ -1,0 +1,106 @@
+import * as THREE from 'three';
+
+// WoW/Fortnite-style third-person controller:
+// - WASD moves the character relative to the camera's current yaw.
+// - Holding the right mouse button (or one-finger drag on touch) orbits the
+//   camera around the character (yaw + pitch), like a classic MMO camera.
+// - Scroll wheel / pinch zooms the follow distance in and out.
+// - The character turns to face its movement direction smoothly.
+export class ThirdPersonController {
+  constructor(camera, domElement, target) {
+    this.camera = camera;
+    this.dom = domElement;
+    this.target = target; // THREE.Object3D to follow (character root)
+
+    this.yaw = Math.PI; // facing toward -Z initially
+    this.pitch = 0.5; // radians above horizontal
+    this.minPitch = 0.15;
+    this.maxPitch = 1.3;
+    this.distance = 6.5;
+    this.minDist = 2.5;
+    this.maxDist = 14;
+
+    this.keys = Object.create(null);
+    this.dragging = false;
+    this.lastX = 0;
+    this.lastY = 0;
+
+    this._bind();
+  }
+
+  _bind() {
+    const dom = this.dom;
+    window.addEventListener('keydown', (e) => { this.keys[e.code] = true; });
+    window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+
+    dom.addEventListener('contextmenu', (e) => e.preventDefault());
+    dom.addEventListener('mousedown', (e) => {
+      if (e.button === 2) { this.dragging = true; this.lastX = e.clientX; this.lastY = e.clientY; }
+    });
+    window.addEventListener('mouseup', (e) => { if (e.button === 2) this.dragging = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (!this.dragging) return;
+      const dx = e.clientX - this.lastX, dy = e.clientY - this.lastY;
+      this.lastX = e.clientX; this.lastY = e.clientY;
+      this.yaw -= dx * 0.0045;
+      this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0035, this.minPitch, this.maxPitch);
+    });
+    dom.addEventListener('wheel', (e) => {
+      this.distance = THREE.MathUtils.clamp(this.distance + e.deltaY * 0.01, this.minDist, this.maxDist);
+    }, { passive: true });
+
+    // basic touch support: one-finger drag orbits
+    let touchId = null;
+    dom.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches[0];
+      touchId = t.identifier;
+      this.lastX = t.clientX; this.lastY = t.clientY;
+    }, { passive: true });
+    dom.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier !== touchId) continue;
+        const dx = t.clientX - this.lastX, dy = t.clientY - this.lastY;
+        this.lastX = t.clientX; this.lastY = t.clientY;
+        this.yaw -= dx * 0.006;
+        this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.004, this.minPitch, this.maxPitch);
+      }
+    }, { passive: true });
+  }
+
+  // returns {moveX, moveZ, running, jump} in camera-relative world space (already normalized)
+  getMoveInput() {
+    let fwd = 0, right = 0;
+    if (this.keys['KeyW'] || this.keys['ArrowUp']) fwd += 1;
+    if (this.keys['KeyS'] || this.keys['ArrowDown']) fwd -= 1;
+    if (this.keys['KeyD'] || this.keys['ArrowRight']) right += 1;
+    if (this.keys['KeyA'] || this.keys['ArrowLeft']) right -= 1;
+    const len = Math.hypot(fwd, right) || 1;
+    fwd /= len; right /= len;
+
+    const sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
+    // camera forward (projected to ground) points toward -sinY, -cosY
+    const dirX = -sinY * fwd + cosY * right;
+    const dirZ = -cosY * fwd - sinY * right;
+
+    return {
+      moveX: dirX,
+      moveZ: dirZ,
+      moving: fwd !== 0 || right !== 0,
+      running: !!this.keys['ShiftLeft'] || !!this.keys['ShiftRight'],
+      jumpHeld: !!this.keys['Space'],
+    };
+  }
+
+  update() {
+    const t = this.target;
+    const offset = new THREE.Vector3(
+      Math.sin(this.yaw) * Math.cos(this.pitch),
+      Math.sin(this.pitch),
+      Math.cos(this.yaw) * Math.cos(this.pitch)
+    ).multiplyScalar(this.distance);
+    const lookAt = t.position.clone().add(new THREE.Vector3(0, 1.4, 0));
+    const camPos = lookAt.clone().add(offset);
+    this.camera.position.lerp(camPos, 0.35);
+    this.camera.lookAt(lookAt);
+  }
+}
