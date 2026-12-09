@@ -117,9 +117,11 @@ export class ThirdPersonController {
       if (this.keys['KeyD'] || this.keys['ArrowRight']) strafe += 1;
       if (this.keys['KeyA'] || this.keys['ArrowLeft']) strafe -= 1;
     } else {
-      // no right-click: A/D turn the body in place (tank-style)
-      if (this.keys['KeyD'] || this.keys['ArrowRight']) this.facing += this.turnRate * dt;
-      if (this.keys['KeyA'] || this.keys['ArrowLeft']) this.facing -= this.turnRate * dt;
+      // no right-click: A/D turn the body in place (tank-style).
+      // facing follows the same sign convention as mouse-steering above:
+      // decreasing it turns right, increasing it turns left.
+      if (this.keys['KeyD'] || this.keys['ArrowRight']) this.facing -= this.turnRate * dt;
+      if (this.keys['KeyA'] || this.keys['ArrowLeft']) this.facing += this.turnRate * dt;
     }
 
     // WoW's "move with the mouse": holding both buttons (or right-click +
