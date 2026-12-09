@@ -13,9 +13,9 @@ export class ThirdPersonController {
     this.target = target; // THREE.Object3D to follow (character root)
 
     this.yaw = Math.PI; // facing toward -Z initially
-    this.pitch = 0.5; // radians above horizontal
-    this.minPitch = 0.15;
-    this.maxPitch = 1.3;
+    this.pitch = 0.45; // radians above horizontal
+    this.minPitch = 0.04; // near-level, almost looking at the horizon, like WoW's lowest camera angle
+    this.maxPitch = 1.48; // near-overhead bird's-eye, like WoW's highest camera angle
     this.distance = 6.5;
     this.minDist = 2.5;
     this.maxDist = 14;
@@ -43,7 +43,7 @@ export class ThirdPersonController {
       const dx = e.clientX - this.lastX, dy = e.clientY - this.lastY;
       this.lastX = e.clientX; this.lastY = e.clientY;
       this.yaw -= dx * 0.0045;
-      this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0035, this.minPitch, this.maxPitch);
+      this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0045, this.minPitch, this.maxPitch);
     });
     dom.addEventListener('wheel', (e) => {
       this.distance = THREE.MathUtils.clamp(this.distance + e.deltaY * 0.01, this.minDist, this.maxDist);
@@ -100,7 +100,7 @@ export class ThirdPersonController {
     ).multiplyScalar(this.distance);
     const lookAt = t.position.clone().add(new THREE.Vector3(0, 1.4, 0));
     const camPos = lookAt.clone().add(offset);
-    this.camera.position.lerp(camPos, 0.35);
+    this.camera.position.lerp(camPos, 0.55);
     this.camera.lookAt(lookAt);
   }
 }
