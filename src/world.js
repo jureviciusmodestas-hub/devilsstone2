@@ -3,6 +3,7 @@ import {
   TOWN_OFFSET, VILLAGE_START_RAW, VILLAGE_BUILDINGS, VILLAGE_NPCS, VILLAGE_LANDMARKS,
   VILLAGE_TORCHES, VILLAGE_BARRELS, VILLAGE_TRAIL_TORCHES, VILLAGE_FENCE,
   FOREST_HUT_TORCHES, FOREST_HUT_BARRELS,
+  SPIDER_WOODS_OUTER_TILES, SPIDER_WOODS_MONSTERS,
 } from './village-data.js';
 
 // Simple deterministic PRNG so the world looks the same every time (no seed-file needed).
@@ -284,6 +285,50 @@ function fencePost() {
   return g;
 }
 
+// Spider Woods' two visual-only monster stand-ins (no combat/AI yet).
+function spiderMesh() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.28, 7, 6), FLAT(0x241c22));
+  body.position.y = 0.3; body.scale.set(1, 0.8, 1.3);
+  body.castShadow = true;
+  g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 6, 5), FLAT(0x241c22));
+  head.position.set(0, 0.32, 0.32);
+  g.add(head);
+  for (let i = 0; i < 8; i++) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 3), FLAT(0x15100f));
+    const side = i < 4 ? -1 : 1;
+    const a = (i % 4) * 0.5 - 0.75;
+    leg.position.set(side * 0.3, 0.22, a * 0.3);
+    leg.rotation.z = side * 1.0;
+    leg.rotation.x = a * 0.3;
+    g.add(leg);
+  }
+  const eyes = new THREE.Mesh(new THREE.SphereGeometry(0.04, 4, 4), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
+  eyes.position.set(0, 0.35, 0.42);
+  g.add(eyes);
+  return g;
+}
+function foxMesh() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.4, 3, 6), FLAT(0xb9542a));
+  body.rotation.z = Math.PI / 2; body.position.y = 0.3;
+  body.castShadow = true;
+  g.add(body);
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.3, 5), FLAT(0xb9542a));
+  head.rotation.x = Math.PI / 2; head.position.set(0, 0.34, 0.33);
+  g.add(head);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.45, 5), FLAT(0xe8ddd0));
+  tail.rotation.x = -Math.PI / 2.4; tail.position.set(0, 0.32, -0.32);
+  g.add(tail);
+  for (const s of [-1, 1]) for (const f of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.26, 4), FLAT(0x6b3a1e));
+    leg.position.set(s * 0.1, 0.13, f * 0.15);
+    g.add(leg);
+  }
+  return g;
+}
+
 export const WORLD_SIZE = 140; // half-extent; playable area is [-WORLD_SIZE, WORLD_SIZE]
 
 export function buildWorld(scene) {
@@ -412,6 +457,35 @@ export function buildWorld(scene) {
     obstacles.push({ x, z, radius });
   }
   scene.add(scenery);
+
+  // --- Spider Woods: the zone immediately outside the village, out to
+  // tile-distance 70 from TOWN (matching the source's ZONES[1]/populate()).
+  // Visual-only stand-ins for now; no combat/AI wired up yet.
+  const monsterGroup = new THREE.Group();
+  const monsterOuterR = SPIDER_WOODS_OUTER_TILES * VILLAGE_SCALE;
+  const monsterInnerR = 20; // clears the village/fence footprint
+  for (const [kind, info] of Object.entries(SPIDER_WOODS_MONSTERS)) {
+    let placed = 0, tries = 0;
+    while (placed < info.count && tries < info.count * 60) {
+      tries++;
+      const ang = rng() * Math.PI * 2;
+      const rad = monsterInnerR + rng() * (monsterOuterR - monsterInnerR);
+      const x = Math.cos(ang) * rad, z = Math.sin(ang) * rad;
+      if (Math.abs(x) > WORLD_SIZE - 3 || Math.abs(z) > WORLD_SIZE - 3) continue;
+      let blocked = false;
+      for (const o of obstacles) {
+        if (Math.hypot(x - o.x, z - o.z) < o.radius + 1.2) { blocked = true; break; }
+      }
+      if (blocked) continue;
+      const mesh = kind === 'spider' ? spiderMesh() : foxMesh();
+      mesh.position.set(x, heightAt(x, z), z);
+      mesh.rotation.y = rng() * Math.PI * 2;
+      monsterGroup.add(mesh);
+      obstacles.push({ x, z, radius: 0.35 });
+      placed++;
+    }
+  }
+  scene.add(monsterGroup);
 
   return {
     heightAt,

@@ -106,6 +106,20 @@ export const FOREST_HUT_BARRELS = [{ x: 77, y: 74 }];
 // approximates it with two known gaps instead: the south side, where both
 // the forest-trail entrance and the road toward (13,230) cross the fence,
 // and the east side, where the road toward (230,13) crosses it.
+// original: ZONES[1] "Vorų giria"/Spider Woods — the whole ring of land
+// from the village's edge out to tile-distance 70 from TOWN (where Wolf
+// Valley begins). The source's populate() scatters 65 'spider' (lvl 3,
+// Nuodingas voras / Venom Spider) and, more rarely, 30 'lape' (lvl 5,
+// Rudoji lapė / Red Fox, a reskinned wolf-type that spawns in spider
+// territory) at random walkable points across that whole ring. This is
+// the first monster zone ported — visually only for now: these are 3D
+// stand-ins with no combat/AI yet, that part comes next.
+export const SPIDER_WOODS_OUTER_TILES = 70;
+export const SPIDER_WOODS_MONSTERS = {
+  spider: { count: 65, name: ['Nuodingas voras', 'Venom Spider'], lvl: 3 },
+  lape: { count: 30, name: ['Rudoji lapė', 'Red Fox'], lvl: 5 },
+};
+
 export const VILLAGE_FENCE = (() => {
   const posts = [];
   for (let x = 3; x < 34; x++) {
