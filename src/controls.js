@@ -27,7 +27,7 @@ export class ThirdPersonController {
     this.minDist = 2.5;
     this.maxDist = 14;
 
-    this.turnRate = 3.1; // rad/s for A/D keyboard turning (steering is faster, mouse-rate)
+    this.turnRate = 1.9; // rad/s for A/D keyboard turning (steering is faster, mouse-rate)
 
     this.keys = Object.create(null);
     this.leftDown = false;
