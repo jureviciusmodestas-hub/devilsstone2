@@ -21,7 +21,7 @@ buildSky(scene, renderer);
 const world = buildWorld(scene);
 
 const { root: playerRoot, parts } = buildCharacter({});
-playerRoot.position.set(0, world.heightAt(0, 6) + 0, 6);
+playerRoot.position.set(world.start.x, world.heightAt(world.start.x, world.start.z), world.start.z);
 scene.add(playerRoot);
 
 const controller = new ThirdPersonController(camera, renderer.domElement, playerRoot);

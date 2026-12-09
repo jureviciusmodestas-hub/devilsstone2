@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TOWN_OFFSET, VILLAGE_START, VILLAGE_BUILDINGS, VILLAGE_NPCS, VILLAGE_LANDMARKS } from './village-data.js';
 
 // Simple deterministic PRNG so the world looks the same every time (no seed-file needed).
 function mulberry32(seed) {
@@ -11,6 +12,32 @@ function mulberry32(seed) {
 }
 
 const FLAT = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+
+// converts the original game's (x,y) tile coordinates to our (x,z) world
+// coordinates, recentered so the village's TOWN point sits at the origin
+const toWorld = (x, y) => ({ x: x - TOWN_OFFSET.x, z: y - TOWN_OFFSET.y });
+
+// a small canvas-texture sprite for floating name/role labels above
+// buildings and NPCs — always faces the camera, reads from any angle
+function makeLabel(text, color = '#ffffff', scale = 1) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.font = '600 30px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(10,12,18,.85)';
+  ctx.strokeText(text, 128, 34);
+  ctx.fillStyle = color;
+  ctx.fillText(text, 128, 34);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.6 * scale, 0.65 * scale, 1);
+  return sprite;
+}
 
 function lowPolyTree(rng) {
   const g = new THREE.Group();
@@ -74,6 +101,118 @@ function lowPolyBush(rng) {
   return g;
 }
 
+// Builds one ported Dawn Village building from the original game's data
+// (footprint w×d tiles, roof colors, and the v2/thatch/tower/log/chim flags
+// that drove its look in the 2D renderer).
+function villageBuilding(b) {
+  const g = new THREE.Group();
+  const wallH = b.tower ? 4.4 : b.v2 ? 2.3 : 1.7;
+  const wallColor = b.log ? 0x8a6a46 : 0x9a8468;
+  const base = new THREE.Mesh(new THREE.BoxGeometry(b.w, wallH, b.d), FLAT(wallColor));
+  base.position.y = wallH / 2;
+  base.castShadow = true; base.receiveShadow = true;
+  g.add(base);
+
+  if (b.tower) {
+    // the mage's tower: a tall cylinder with a conical cap, not a hip roof
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(b.w * 0.5, b.w * 0.55, wallH, 8), FLAT(wallColor));
+    cyl.position.y = wallH / 2;
+    cyl.castShadow = true;
+    g.remove(base);
+    g.add(cyl);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(b.w * 0.62, 1.6, 8), FLAT(b.roof));
+    cap.position.y = wallH + 0.8;
+    cap.castShadow = true;
+    g.add(cap);
+  } else {
+    const roofH = b.v2 ? 1.15 : 0.9;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(b.w, b.d) * 0.62, roofH, 4), FLAT(b.roof));
+    roof.position.y = wallH + roofH / 2 - 0.1;
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(b.w / Math.max(b.w, b.d), 1, b.d / Math.max(b.w, b.d));
+    roof.castShadow = true;
+    g.add(roof);
+  }
+
+  if (b.chim) {
+    const chim = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.9, 0.3), FLAT(0x6a6a66));
+    chim.position.set(b.w * 0.28, wallH + 0.55, -b.d * 0.22);
+    chim.castShadow = true;
+    g.add(chim);
+  }
+
+  const SIGN_LABEL = {
+    smith: ['⚒ Kalvis', '⚒ Smith'], armor: ['🛡 Šarvai', '🛡 Armor'],
+    herb: ['🌿 Žolininkė', '🌿 Herbalist'], herb2: ['🌿 Girininkas', '🌿 Forester'],
+    scroll: ['📜 Burtininkas', '📜 Wizard'], tailor: ['🧵 Siuvėjas', '🧵 Tailor'],
+  };
+  if (b.sign && SIGN_LABEL[b.sign]) {
+    const label = makeLabel(SIGN_LABEL[b.sign][0], '#ffe9a8', 0.85);
+    label.position.set(0, wallH + (b.tower ? 1.9 : 1.1), b.d / 2 + 0.05);
+    g.add(label);
+  }
+
+  return g;
+}
+
+function villageNPC(data) {
+  const g = new THREE.Group();
+  // a simple blocky standee — distinct from the player model, low-poly,
+  // just enough to read as "a person standing here" at a glance
+  const bodyColor = { smith: 0x8a5a3a, armor: 0x7a8aa0, herb: 0x5a8a52, mage: 0x6a4a9a, quest: 0xb89a3a, craft: 0x9a6a3a, forest: 0x4a6a3a }[data.shop] || 0x8a8a8a;
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.8, 0.3), FLAT(bodyColor));
+  torso.position.y = 1.0;
+  torso.castShadow = true;
+  g.add(torso);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.34), FLAT(0xe3b78f));
+  head.position.y = 1.55;
+  head.castShadow = true;
+  g.add(head);
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.7, 0.26), FLAT(0x3a3a3a));
+  legs.position.y = 0.35;
+  g.add(legs);
+
+  const label = makeLabel(data.name[0], '#ffffff', 0.9);
+  label.position.y = 2.15;
+  g.add(label);
+
+  return g;
+}
+
+function landmark(kind) {
+  if (kind === 'fountain') {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.4, 0.9, 10), FLAT(0x8a8a86));
+    base.position.y = 0.45;
+    base.castShadow = true; base.receiveShadow = true;
+    g.add(base);
+    const water = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.05, 10), new THREE.MeshLambertMaterial({ color: 0x2f6f9c }));
+    water.position.y = 0.92;
+    g.add(water);
+    return { mesh: g, radius: 1.6 };
+  }
+  if (kind === 'shadoof') {
+    const g = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.2, 6), FLAT(0x6b4a2f));
+    post.position.y = 1.1;
+    g.add(post);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 2.6), FLAT(0x6b4a2f));
+    beam.position.set(0, 2.1, 0.3);
+    beam.rotation.x = 0.5;
+    g.add(beam);
+    return { mesh: g, radius: 0.5 };
+  }
+  // shrine
+  const g = new THREE.Group();
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.5, 6), FLAT(0x8a8278));
+  stand.position.y = 0.25;
+  g.add(stand);
+  const top = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 0), FLAT(0xdfc878));
+  top.position.y = 0.75;
+  g.add(top);
+  return { mesh: g, radius: 0.9 };
+}
+
 export const WORLD_SIZE = 140; // half-extent; playable area is [-WORLD_SIZE, WORLD_SIZE]
 
 export function buildWorld(scene) {
@@ -113,17 +252,51 @@ export function buildWorld(scene) {
   const path = new THREE.Mesh(pathGeo, pathMat);
   scene.add(path);
 
-  // --- scattered scenery, kept clear of the central clearing & path ---
-  // obstacles: simple {x,z,radius} circles used for both player and camera
-  // collision, so you can't walk (or see) straight through a tree/rock/hut.
-  const obstacles = [];
+  const obstacles = []; // {x,z,radius} circles for player/camera collision
+
+  // --- the ported Dawn Village: real buildings, NPCs and landmarks ---
+  const villageGroup = new THREE.Group();
+
+  for (const b of VILLAGE_BUILDINGS) {
+    const { x, z } = toWorld(b.x + b.w / 2, b.y + b.d / 2);
+    const mesh = villageBuilding(b);
+    mesh.position.set(x, heightAt(x, z), z);
+    villageGroup.add(mesh);
+    obstacles.push({ x, z, radius: Math.hypot(b.w, b.d) / 2 + 0.3 });
+  }
+
+  for (const n of VILLAGE_NPCS) {
+    const { x, z } = toWorld(n.x, n.y);
+    const mesh = villageNPC(n);
+    mesh.position.set(x, heightAt(x, z), z);
+    villageGroup.add(mesh);
+    obstacles.push({ x, z, radius: 0.55 });
+  }
+
+  for (const l of VILLAGE_LANDMARKS) {
+    const { x, z } = toWorld(l.x, l.y);
+    const { mesh, radius } = landmark(l.kind);
+    mesh.position.set(x, heightAt(x, z), z);
+    villageGroup.add(mesh);
+    obstacles.push({ x, z, radius });
+  }
+
+  scene.add(villageGroup);
+
+  // --- scattered wilderness scenery, kept clear of the village & path ---
   const scenery = new THREE.Group();
-  const CLEAR_R = 10;
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 320; i++) {
     const x = (rng() - 0.5) * WORLD_SIZE * 1.9;
     const z = (rng() - 0.5) * WORLD_SIZE * 1.9;
-    if (Math.hypot(x, z) < CLEAR_R) continue;
     if (Math.abs(x) < 2.2) continue; // keep the path clear
+    // keep clear of every ported building/NPC/landmark, not just a fixed
+    // central radius, so the forest grows right up to the village edge
+    // (and around the outlying forester's lodge) without clipping into it
+    let blocked = false;
+    for (const o of obstacles) {
+      if (Math.hypot(x - o.x, z - o.z) < o.radius + 2.2) { blocked = true; break; }
+    }
+    if (blocked) continue;
     const r = rng();
     let obj, radius;
     if (r < 0.62) { obj = lowPolyTree(rng); radius = 0.5; }
@@ -136,53 +309,12 @@ export function buildWorld(scene) {
   }
   scene.add(scenery);
 
-  // --- a few simple low-poly huts around the central clearing, village-style ---
-  function hut(x, z, rotY) {
-    const g = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.6, 2.6), FLAT(0x8a6a4a));
-    base.position.y = 0.8;
-    base.castShadow = true; base.receiveShadow = true;
-    g.add(base);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.3, 4), FLAT(0x7a3a2a));
-    roof.position.y = 1.6 + 0.65;
-    roof.rotation.y = Math.PI / 4;
-    roof.castShadow = true;
-    g.add(roof);
-    g.position.set(x, heightAt(x, z), z);
-    g.rotation.y = rotY;
-    return g;
-  }
-  const huts = new THREE.Group();
-  const hutSpots = [
-    [8, 6, 0.4], [-9, 7, -0.3], [7, -8, 1.1], [-8, -7, 2.4], [0, 11, 3.0],
-  ];
-  for (const [x, z, r] of hutSpots) {
-    huts.add(hut(x, z, r));
-    obstacles.push({ x, z, radius: 1.9 });
-  }
-  scene.add(huts);
-
-  // --- a village well / fountain as a central landmark ---
-  const well = new THREE.Group();
-  const wellBase = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.4, 0.9, 10), FLAT(0x8a8a86));
-  wellBase.position.y = 0.45;
-  wellBase.castShadow = true; wellBase.receiveShadow = true;
-  well.add(wellBase);
-  const wellWater = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.05, 1.05, 0.05, 10),
-    new THREE.MeshLambertMaterial({ color: 0x2f6f9c })
-  );
-  wellWater.position.y = 0.92;
-  well.add(wellWater);
-  well.position.set(0, heightAt(0, 0), 0);
-  scene.add(well);
-  obstacles.push({ x: 0, z: 0, radius: 1.6 });
-
   return {
     heightAt,
     bounds: WORLD_SIZE - 2,
     obstacles, // {x,z,radius} circles for player movement collision
-    collidableGroups: [scenery, huts, well], // meshes the camera shouldn't clip through
+    collidableGroups: [scenery, villageGroup], // meshes the camera shouldn't clip through
+    start: VILLAGE_START, // where the real game's START point maps to in this world
   };
 }
 
