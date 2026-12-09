@@ -31,7 +31,6 @@ controller.setObstacles(world.collidableGroups);
 const state = {
   velY: 0,
   grounded: true,
-  facing: Math.PI,
 };
 const GRAVITY = -22;
 const JUMP_V = 8.2;
@@ -47,7 +46,7 @@ function animate(now) {
   last = now;
   clockT += dt;
 
-  const input = controller.getMoveInput();
+  const input = controller.step(dt);
   const speed = input.running ? RUN_SPEED : WALK_SPEED;
 
   // horizontal movement
@@ -75,18 +74,9 @@ function animate(now) {
   playerRoot.position.x = nx;
   playerRoot.position.z = nz;
 
-  // Turn the whole body smoothly to face wherever the character is
-  // actually moving (so running diagonally banks the body fully toward
-  // that direction, not just the camera's forward). This only READS the
-  // camera's yaw (via getMoveInput, above) — it never writes back to it —
-  // so there's no feedback loop with the camera to cause spinning.
-  if (input.moving) {
-    const targetFacing = Math.atan2(input.moveX, input.moveZ);
-    let diff = targetFacing - state.facing;
-    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    state.facing += diff * Math.min(1, dt * 12);
-    playerRoot.rotation.y = state.facing;
-  }
+  // The body's facing is owned by the controller now (turned by A/D or by
+  // right-click steering) — just apply it to the mesh each frame.
+  playerRoot.rotation.y = controller.facing;
 
   // vertical: gravity + jump, following terrain height
   const groundY = world.heightAt(playerRoot.position.x, playerRoot.position.z);
