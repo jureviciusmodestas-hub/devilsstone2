@@ -25,6 +25,7 @@ playerRoot.position.set(0, world.heightAt(0, 6) + 0, 6);
 scene.add(playerRoot);
 
 const controller = new ThirdPersonController(camera, renderer.domElement, playerRoot);
+controller.setObstacles(world.collidableGroups);
 
 // --- simple movement/physics state ---
 const state = {
@@ -56,6 +57,21 @@ function animate(now) {
   let nz = playerRoot.position.z + dz;
   nx = THREE.MathUtils.clamp(nx, -world.bounds, world.bounds);
   nz = THREE.MathUtils.clamp(nz, -world.bounds, world.bounds);
+
+  // simple circle-vs-circle collision so you can't walk straight through
+  // a tree/rock/hut/well — push back out along the obstacle's edge instead
+  const PLAYER_R = 0.4;
+  for (const o of world.obstacles) {
+    const odx = nx - o.x, odz = nz - o.z;
+    const minDist = o.radius + PLAYER_R;
+    const d = Math.hypot(odx, odz);
+    if (d > 0 && d < minDist) {
+      const push = minDist - d;
+      nx += (odx / d) * push;
+      nz += (odz / d) * push;
+    }
+  }
+
   playerRoot.position.x = nx;
   playerRoot.position.z = nz;
 

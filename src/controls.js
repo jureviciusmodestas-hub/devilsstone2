@@ -25,6 +25,14 @@ export class ThirdPersonController {
     this.lastX = 0;
     this.lastY = 0;
 
+    // camera-obstruction avoidance: if scenery sits between the character
+    // and where the camera would like to be, pull the camera in instead of
+    // letting it clip through (this is what caused the disorienting "spin"
+    // when walking toward a hut/tree — the camera was looking out from
+    // inside solid, backface-culled geometry).
+    this.obstacleMeshes = [];
+    this._raycaster = new THREE.Raycaster();
+
     this._bind();
   }
 
@@ -91,20 +99,37 @@ export class ThirdPersonController {
     };
   }
 
+  setObstacles(meshes) {
+    this.obstacleMeshes = meshes || [];
+  }
+
   // dt: seconds since last frame, for frame-rate-independent smoothing.
   // The camera's yaw/pitch only ever change from the player's own input
   // (drag, wheel) — the character's facing follows the camera, not the
   // other way around, so there's no feedback loop to cause spinning.
   update(dt = 0.016) {
     const t = this.target;
-    const offset = new THREE.Vector3(
+    const dir = new THREE.Vector3(
       Math.sin(this.yaw) * Math.cos(this.pitch),
       Math.sin(this.pitch),
       Math.cos(this.yaw) * Math.cos(this.pitch)
-    ).multiplyScalar(this.distance);
+    );
     const lookAt = t.position.clone().add(new THREE.Vector3(0, 1.4, 0));
-    const camPos = lookAt.clone().add(offset);
-    this.camera.position.lerp(camPos, 1 - Math.exp(-10 * dt));
+
+    // shrink the distance if something solid sits between the character
+    // and the ideal camera spot, so the camera never ends up looking out
+    // from inside a tree/hut
+    let dist = this.distance;
+    if (this.obstacleMeshes.length) {
+      this._raycaster.set(lookAt, dir);
+      this._raycaster.far = this.distance;
+      this._raycaster.near = 0.1;
+      const hits = this._raycaster.intersectObjects(this.obstacleMeshes, true);
+      if (hits.length) dist = Math.max(0.6, hits[0].distance - 0.35);
+    }
+
+    const camPos = lookAt.clone().add(dir.multiplyScalar(dist));
+    this.camera.position.lerp(camPos, 1 - Math.exp(-14 * dt));
     this.camera.lookAt(lookAt);
   }
 }

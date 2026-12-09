@@ -114,6 +114,9 @@ export function buildWorld(scene) {
   scene.add(path);
 
   // --- scattered scenery, kept clear of the central clearing & path ---
+  // obstacles: simple {x,z,radius} circles used for both player and camera
+  // collision, so you can't walk (or see) straight through a tree/rock/hut.
+  const obstacles = [];
   const scenery = new THREE.Group();
   const CLEAR_R = 10;
   for (let i = 0; i < 260; i++) {
@@ -122,13 +125,14 @@ export function buildWorld(scene) {
     if (Math.hypot(x, z) < CLEAR_R) continue;
     if (Math.abs(x) < 2.2) continue; // keep the path clear
     const r = rng();
-    let obj;
-    if (r < 0.62) obj = lowPolyTree(rng);
-    else if (r < 0.85) obj = lowPolyRock(rng);
-    else obj = lowPolyBush(rng);
+    let obj, radius;
+    if (r < 0.62) { obj = lowPolyTree(rng); radius = 0.5; }
+    else if (r < 0.85) { obj = lowPolyRock(rng); radius = 0.55; }
+    else { obj = lowPolyBush(rng); radius = 0.5; }
     obj.position.set(x, heightAt(x, z), z);
     obj.rotation.y = rng() * Math.PI * 2;
     scenery.add(obj);
+    obstacles.push({ x, z, radius });
   }
   scene.add(scenery);
 
@@ -152,7 +156,10 @@ export function buildWorld(scene) {
   const hutSpots = [
     [8, 6, 0.4], [-9, 7, -0.3], [7, -8, 1.1], [-8, -7, 2.4], [0, 11, 3.0],
   ];
-  for (const [x, z, r] of hutSpots) huts.add(hut(x, z, r));
+  for (const [x, z, r] of hutSpots) {
+    huts.add(hut(x, z, r));
+    obstacles.push({ x, z, radius: 1.9 });
+  }
   scene.add(huts);
 
   // --- a village well / fountain as a central landmark ---
@@ -169,8 +176,14 @@ export function buildWorld(scene) {
   well.add(wellWater);
   well.position.set(0, heightAt(0, 0), 0);
   scene.add(well);
+  obstacles.push({ x: 0, z: 0, radius: 1.6 });
 
-  return { heightAt, bounds: WORLD_SIZE - 2 };
+  return {
+    heightAt,
+    bounds: WORLD_SIZE - 2,
+    obstacles, // {x,z,radius} circles for player movement collision
+    collidableGroups: [scenery, huts, well], // meshes the camera shouldn't clip through
+  };
 }
 
 export function buildSky(scene, renderer) {
