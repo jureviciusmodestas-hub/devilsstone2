@@ -59,9 +59,13 @@ function animate(now) {
   playerRoot.position.x = nx;
   playerRoot.position.z = nz;
 
-  // face movement direction (smooth turn)
+  // Face the camera's own direction while moving (WoW-style: walking
+  // forward brings you in line with the camera; strafing/backpedaling
+  // slides sideways/back instead of spinning the character around).
+  // Facing always chases the camera, never the other way around, so
+  // there's no feedback loop between camera and character rotation.
   if (input.moving) {
-    const targetFacing = Math.atan2(input.moveX, input.moveZ);
+    const targetFacing = controller.yaw;
     let diff = targetFacing - state.facing;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     state.facing += diff * Math.min(1, dt * 10);
@@ -86,7 +90,7 @@ function animate(now) {
   const moveSpeed01 = input.moving ? (input.running ? 1.3 : 0.75) : 0;
   animateCharacter(parts, moveSpeed01, clockT, !state.grounded);
 
-  controller.update(dt, input.moving, state.facing);
+  controller.update(dt);
   renderer.render(scene, camera);
 }
 
