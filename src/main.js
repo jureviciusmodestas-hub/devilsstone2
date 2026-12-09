@@ -75,16 +75,16 @@ function animate(now) {
   playerRoot.position.x = nx;
   playerRoot.position.z = nz;
 
-  // Face the camera's own direction while moving (WoW-style: walking
-  // forward brings you in line with the camera; strafing/backpedaling
-  // slides sideways/back instead of spinning the character around).
-  // Facing always chases the camera, never the other way around, so
-  // there's no feedback loop between camera and character rotation.
+  // Turn the whole body smoothly to face wherever the character is
+  // actually moving (so running diagonally banks the body fully toward
+  // that direction, not just the camera's forward). This only READS the
+  // camera's yaw (via getMoveInput, above) — it never writes back to it —
+  // so there's no feedback loop with the camera to cause spinning.
   if (input.moving) {
-    const targetFacing = controller.yaw;
+    const targetFacing = Math.atan2(input.moveX, input.moveZ);
     let diff = targetFacing - state.facing;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    state.facing += diff * Math.min(1, dt * 10);
+    state.facing += diff * Math.min(1, dt * 12);
     playerRoot.rotation.y = state.facing;
   }
 
